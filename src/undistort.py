@@ -35,6 +35,9 @@ def main(camera_index=0, width=1280, height=720):
                 print("No frame received (the camera may have been disconnected).")
                 break
 
+            # The camera may ignore the requested resolution (it sends 2560x1440): resize, same framing
+            if frame.shape[1] != width or frame.shape[0] != height:
+                frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
             undistorted = cv2.remap(frame, map1, map2, cv2.INTER_LINEAR)
 
             cv2.imshow(window_name, undistorted)
