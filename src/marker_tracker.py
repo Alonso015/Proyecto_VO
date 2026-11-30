@@ -6,9 +6,10 @@ from letter_recognizer import LetterRecognizer
 from decoder import SequenceDecoder
 from pose_detector import PoseDetector
 from camera_settings import CameraLock
+from game import Game
 
 # HSV range of the finger marker (find it with src/hsv_ranges.py)
-LOWER_MARKER = (30, 50, 140)
+LOWER_MARKER = (50, 100, 60)
 UPPER_MARKER = (100, 255, 255)
 
 
@@ -65,8 +66,11 @@ def main(camera_index=0, width=1280, height=720):
     map1, map2 = get_undistort_maps((width, height))
 
     window_name = "Marker tracker - 's' start, 'e' end, 't' templates, 'u' undo, 'b' background, 'r' reset, 'c' clear, 'q' quit"
+    # Resizable windows with an explicit size, so the whole image is scaled into them
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+    cv2.resizeWindow(window_name, 960, 540)
     cv2.namedWindow("Mask", cv2.WINDOW_NORMAL)
+    cv2.resizeWindow("Mask", 480, 270)
 
     trajectory = []      # stroke being drawn
     strokes = []         # finished strokes
@@ -77,8 +81,10 @@ def main(camera_index=0, width=1280, height=720):
     template_mode = False   # True: finished strokes are saved as templates
     template_letter = LETTERS[0]
     message = ""            # result shown on screen
+    last_key = ""           # last key pressed (shown on screen, to check the keyboard works)
     decoder = SequenceDecoder(PASSWORD)
     pose_detector = PoseDetector()
+    game = None             # game of phase 2 (created when the password is correct)
 
     try:
         while True:
@@ -89,10 +95,14 @@ def main(camera_index=0, width=1280, height=720):
 
             # Undistort and mirror the image
             frame = camera_lock.apply(frame)   # fixed gain while phase 2 has the camera locked
+            # The camera may ignore the requested resolution (it sends 2560x1440): resize, same framing
+            if frame.shape[1] != width or frame.shape[0] != height:
+                frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
             frame = cv2.remap(frame, map1, map2, cv2.INTER_LINEAR)
             frame = cv2.flip(frame, 1)
 
             mask = segment_marker(frame)
+            spell = None
 
             if decoder.unlocked and not template_mode:
                 # Phase 2: body poses with the star skeleton (background subtraction)
@@ -108,6 +118,12 @@ def main(camera_index=0, width=1280, height=720):
                     if recording:
                         trajectory.append(center)
                     cv2.circle(frame, center, 10, (0, 0, 255), -1)
+                # Marker state, so a missing marker is not taken for keys that do not work
+                if center is not None:
+                    cv2.putText(frame, "Marker: OK", (20, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+                else:
+                    cv2.putText(frame, "Marker: not found (tune it with hsv_ranges.py)", (20, 180),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
 
             # Draw the finished strokes (blue) and the current one (green)
             for stroke in strokes:
@@ -117,7 +133,11 @@ def main(camera_index=0, width=1280, height=720):
                 cv2.line(frame, p, q, (0, 255, 0), 4)
 
             if recording:
-                cv2.putText(frame, "REC", (width - 120, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
+                cv2.putText(frame, f"REC {len(trajectory)} pts", (width - 260, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2,
+                            (0, 0, 255), 3)
+            if last_key and not decoder.unlocked:
+                cv2.putText(frame, f"Key: {last_key}", (width - 200, height - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.9,
+                            (255, 255, 255), 2)
 
             # Security system: password state
             decoder.update()
@@ -139,19 +159,33 @@ def main(camera_index=0, width=1280, height=720):
 
             # FPS
             now = time.time()
-            fps = 1 / (now - prev_time)
+            dt = now - prev_time
+            fps = 1 / dt
             prev_time = now
             cv2.putText(frame, f"FPS: {fps:.1f}", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 2)
 
-            cv2.imshow(window_name, frame)
+            output = frame
+            if decoder.unlocked and not template_mode:
+                # Phase 2: the game, with the camera in a corner
+                if game is None:
+                    game = Game()
+                game.update(dt, spell, pose_detector.candidate, pose_detector.ref is not None)
+                output = game.draw(frame)
+                cv2.putText(output, f"FPS: {fps:.1f}", (20, 700), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+
+            cv2.imshow(window_name, output)
             cv2.imshow("Mask", mask)
 
-            key = cv2.waitKey(1) & 0xFF
-            if key == ord('s') and not recording:
+            # Key pressed (in lower case, so it also works with Caps Lock on)
+            code = cv2.waitKey(1) & 0xFF
+            key = chr(code).lower() if code != 255 else ""
+            if key:
+                last_key = "Esc" if code == 27 else key
+            if key == 's' and not recording:
                 # Start a new stroke
                 recording = True
                 trajectory = []
-            if key == ord('e') and recording:
+            if key == 'e' and recording:
                 # End the stroke and keep it
                 recording = False
                 if len(trajectory) >= MIN_POINTS:
@@ -173,34 +207,35 @@ def main(camera_index=0, width=1280, height=720):
                 else:
                     message = "Stroke too short"
                 trajectory = []
-            if key == ord('t'):
+            if key == 't':
                 template_mode = not template_mode
                 message = ""
-            if key == ord('u') and template_mode:
+            if key == 'u' and template_mode:
                 # Undo: remove the last template of the selected letter
                 if recognizer.remove_last_template(template_letter):
                     message = f"Last template of {template_letter} removed"
                 else:
                     message = f"No templates of {template_letter} to remove"
                 print(message)
-            if template_mode and ord('1') <= key < ord('1') + len(LETTERS):
-                template_letter = LETTERS[key - ord('1')]
-            if key == ord('r'):
+            if template_mode and key.isdigit() and 1 <= int(key) <= len(LETTERS):
+                template_letter = LETTERS[int(key) - 1]
+            if key == 'r':
                 # Forget the sequence (and lock again if it was unlocked)
                 decoder.lock()
                 strokes = []
                 pose_detector = PoseDetector()
                 camera_lock.unlock()
-            if key == ord('b'):
+                game = None
+            if key == 'b':
                 # Fix the exposure and learn the background of phase 2 (nobody in the frame)
                 camera_lock.lock()
                 pose_detector.learn_background()
-            if key == ord('c'):
+            if key == 'c':
                 recording = False
                 trajectory = []
                 strokes = []
                 message = ""
-            if key == ord('q') or key == 27:
+            if key == 'q' or code == 27:
                 break
     except KeyboardInterrupt:
         pass
