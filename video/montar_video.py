@@ -1,6 +1,7 @@
 """Monta el vídeo de la presentación a partir de montaje.json.
 
-Cada bloque junta sus diapositivas y clips de la demo con su audio de video/voz.
+Cada bloque junta sus diapositivas y clips de la demo con su audio de video/voz,
+quitando los silencios largos del principio y del final de cada grabación.
 Si un bloque aún no tiene audio, se usa su 'duracion' en silencio (sirve de borrador).
 
 Uso (desde la raíz del repo):
@@ -29,7 +30,8 @@ RAIZ = os.path.join(AQUI, "..")
 DEMO = os.path.join(RAIZ, "Video_visión.mp4")
 W, H, FPS = 1920, 1080, 30
 FUNDIDO = 0.3            # segundos de fundido al entrar y salir de cada bloque
-MARGEN = 0.6             # silencio que se deja tras la voz
+MARGEN = 0.4             # silencio que se añade tras la voz
+RESPIRO = 0.3            # lo que se deja antes y después de la voz al recortar sus silencios
 EXT_AUDIO = (".m4a", ".mp3", ".wav", ".ogg", ".aac", ".flac", ".opus")
 VIDEO = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS)]
 
@@ -45,11 +47,42 @@ def duracion_audio(ffmpeg, ruta):
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
+def tramo_voz(ffmpeg, ruta):
+    # Dónde empieza y acaba de verdad la voz, para quitar los silencios largos de los extremos
+    total = duracion_audio(ffmpeg, ruta)
+    out = subprocess.run([ffmpeg, "-hide_banner", "-i", ruta, "-af", "silencedetect=n=-45dB:d=0.4", "-vn", "-f", "null", "-"],
+                         capture_output=True, text=True, errors="ignore").stderr
+    inicios = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", out)]
+    finales = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", out)]
+    finales += [total] * (len(inicios) - len(finales))
+    # Junta los silencios separados por un clic o un ruidito de menos de 0,15 s
+    huecos = []
+    for i, f in zip(inicios, finales):
+        if huecos and i - huecos[-1][1] < 0.15:
+            huecos[-1][1] = f
+        else:
+            huecos.append([i, f])
+    ini, fin = 0.0, total
+    if huecos and huecos[0][0] < 0.4:
+        ini = huecos[0][1]
+    if huecos and huecos[-1][1] > total - 0.6 and huecos[-1][0] > ini:   # tras el silencio solo queda el clic de parar
+        fin = huecos[-1][0]
+    return max(ini - RESPIRO, 0.0), min(fin + RESPIRO, total)
+
+
 def buscar_voz(nombre):
     for ext in EXT_AUDIO:
         ruta = os.path.join(AQUI, "voz", nombre + ext)
         if os.path.exists(ruta):
             return ruta
+    # También vale "Diapositiva 10 lo que sea.m4a" para Diapo_10
+    num = re.search(r"(\d+)$", nombre)
+    if num:
+        patron = re.compile(rf"diapo(sitiva)?[ _-]*0*{num.group(1)}(\D.*)?$", re.I)
+        for f in sorted(os.listdir(os.path.join(AQUI, "voz"))):
+            base, ext = os.path.splitext(f)
+            if ext.lower() in EXT_AUDIO and patron.match(base):
+                return os.path.join(AQUI, "voz", f)
     return None
 
 
@@ -66,7 +99,11 @@ def largo(p):
 def bloque(ffmpeg, cfg, b, i, tmp):
     voz = buscar_voz(b["voz"])
     clips = sum(largo(p) for p in b["partes"] if "clip" in p)
-    total = duracion_audio(ffmpeg, voz) + MARGEN if voz else float(b["duracion"])
+    if voz:
+        v_ini, v_fin = tramo_voz(ffmpeg, voz)
+        total = v_fin - v_ini + MARGEN
+    else:
+        total = float(b["duracion"])
     total = max(total, clips + 2.0)
     fijas = [p for p in b["partes"] if "diapositiva" in p]
     resto = (total - clips) / max(len(fijas), 1)
@@ -93,7 +130,7 @@ def bloque(ffmpeg, cfg, b, i, tmp):
     run(ffmpeg, ["-f", "concat", "-safe", "0", "-i", lista, "-c", "copy", imagen])
 
     fundido = f"fade=t=in:st=0:d={FUNDIDO},fade=t=out:st={total - FUNDIDO:.3f}:d={FUNDIDO}"
-    audio = ["-i", voz] if voz else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+    audio = ["-ss", f"{v_ini:.3f}", "-t", f"{v_fin - v_ini:.3f}", "-i", voz] if voz else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     salida = os.path.join(tmp, f"bloque{i:02d}.mp4")
     run(ffmpeg, ["-i", imagen] + audio + ["-map", "0:v", "-map", "1:a", "-vf", fundido,
                  "-af", f"apad,atrim=0:{total:.3f},aresample=48000", "-t", f"{total:.3f}"]
