@@ -1,0 +1,40 @@
+{
+  "_ayuda": "Un bloque por trozo del guion. 'voz' es el nombre del audio en video/voz (sin extensión). 'partes' son las imágenes que se ven: 'diapositiva' estira su duración para cubrir la voz y 'clip' es un trozo de Video_visión.mp4 (inicio y fin en segundos). 'duracion' solo se usa si todavía no hay audio. Un clip puede llevar 'fuente' (otro vídeo, ruta desde la raíz del repo) y 'velocidad' (0.5 es a cámara lenta).",
+  "recortes": {
+    "camara": [
+      18,
+      64,
+      2537,
+      1434
+    ],
+    "juego": [
+      4,
+      48,
+      2550,
+      1370
+    ],
+    "mascara": [
+      4,
+      6,
+      2528,
+      1428
+    ]
+  },
+  "bloques": [
+    { "voz": "Diapo_1", "duracion": 15, "partes": [ { "diapositiva": 1 } ] },
+    { "voz": "Diapo_2", "duracion": 25, "partes": [ { "diapositiva": 2 } ] },
+    { "voz": "Diapo_3", "duracion": 20, "partes": [ { "diapositiva": 3 } ] },
+    { "voz": "Diapo_4", "duracion": 25, "partes": [ { "diapositiva": 4 } ] },
+    { "voz": "Diapo_5", "duracion": 30, "partes": [ { "diapositiva": 5 }, { "clip": [ 0, 2.1 ], "fuente": "mascara_marker.mp4", "recorte": "mascara", "velocidad": 0.5 }, { "diapositiva": 5 } ] },
+    { "voz": "Diapo_6", "duracion": 35, "partes": [ { "diapositiva": 6 } ] },
+    { "voz": "Diapo_7", "duracion": 30, "partes": [ { "diapositiva": 7 }, { "clip": [ 327, 344 ], "recorte": "camara" } ] },
+    { "voz": "Diapo_8", "duracion": 30, "partes": [ { "diapositiva": 8 } ] },
+    { "voz": "Diapo_9", "duracion": 10, "partes": [ { "diapositiva": 9 }, { "clip": [ 344, 350 ], "recorte": "juego" } ] },
+    { "voz": "Diapo_10", "duracion": 25, "partes": [ { "diapositiva": 10 } ] },
+    { "voz": "Diapo_11", "duracion": 30, "partes": [ { "diapositiva": 11 }, { "clip": [ 476, 490 ], "recorte": "juego" } ] },
+    { "voz": "Diapo_12", "duracion": 40, "partes": [ { "diapositiva": 12 }, { "clip": [ 504, 534 ], "recorte": "juego" } ] },
+    { "voz": "Diapo_13", "duracion": 20, "partes": [ { "diapositiva": 13 } ] },
+    { "voz": "Diapo_14", "duracion": 20, "partes": [ { "diapositiva": 14 } ] },
+    { "voz": "Diapo_15", "duracion": 8, "partes": [ { "diapositiva": 15 } ] }
+  ]
+}
