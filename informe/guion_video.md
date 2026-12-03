@@ -1,6 +1,8 @@
-# Guion del vídeo: parte de Alonso
+# Guion del vídeo de AirSpell
 
-Introducción y sistema de seguridad. Unos **3 min 30 s** hablando con calma.
+**Alonso:** introducción y sistema de seguridad, diapositivas 1 a 9. Unos **3 min 40 s** hablando con calma.
+**Miguel:** detección de poses, juego, resultados y cierre, diapositivas 10 a 15. Unos **3 min 45 s**.
+**Duración total orientativa:** unos **7 min 25 s**. Los tiempos incluyen las demostraciones indicadas en cada bloque.
 Cada bloque indica la diapositiva que va de fondo y lo que conviene enseñar en pantalla.
 El texto está pensado para decirlo en voz alta, así que no hace falta leerlo palabra por palabra.
 
@@ -77,9 +79,71 @@ El texto está pensado para decirlo en voz alta, así que no hace falta leerlo p
 
 ---
 
+## Parte de Miguel
+
+## 10. Silueta y esqueleto en estrella (diapositiva 10) · 45 s
+
+> Ahora que estamos dentro, pasamos de seguir el rotulador a detectar el cuerpo.
+> Primero salgo del plano y pulso la b para aprender el fondo con MOG2. Después dejamos ese modelo congelado y fijamos la exposición para que la cámara no cambie el brillo automáticamente.
+> Al volver, separamos lo que aparece delante del fondo, quitamos las sombras y limpiamos la máscara con apertura y cierre.
+> Nos quedamos con el contorno más grande y su caja de seguimiento.
+> Desde su centroide buscamos máximos de distancia al contorno: esos extremos nos permiten localizar la cabeza y las manos y formar el esqueleto en estrella.
+
+**En pantalla:** la diapositiva 10, recorriendo de izquierda a derecha las cinco imágenes: fondo, imagen actual, salida de MOG2, silueta limpia y esqueleto. Señala la caja verde y las líneas que unen el centroide con los extremos.
+
+## 11. Cinco poses (diapositiva 11 + demo) · 45 s
+
+> Con ese esqueleto reconocemos las cinco poses que aparecen aquí.
+> La I es con los brazos arriba; la T, en cruz; la L, uno arriba y otro de lado; la V, abiertos en diagonal; y la O, cerrados sobre la cabeza.
+> Las distinguimos con reglas geométricas sobre la dirección y la longitud de los brazos. Para la O también miramos el hueco sobre la cabeza y la posición de los codos.
+> Primero nos colocamos con los brazos abajo para tomar una referencia del tamaño del cuerpo.
+> Hay que bajar los brazos antes de lanzar la siguiente pose.
+
+**En pantalla:** primero la diapositiva 11, señalando las poses en el mismo orden del texto. Después, el fragmento de `Video_visión.mp4` de **7:56 a 8:10** que ya usa el montaje: se ve el esqueleto y cómo el personaje copia los movimientos. No hace falta que ese fragmento muestre las cinco poses; sus formas quedan explicadas en la diapositiva.
+
+## 12. Semana de finales (diapositiva 12 + demo) · 50 s
+
+> Estas poses son los mandos de nuestro juego, «Semana de finales».
+> Hay seis exámenes, uno por asignatura, y cada enemigo lleva encima la secuencia de poses que hay que hacer para eliminarlo.
+> Empezamos cada examen con un diez. Si un enemigo llega hasta el alumno, baja la nota, así que hay que completar las secuencias antes de que nos alcance.
+> Los enemigos son guiños a las asignaturas: un PID mal ajustado, un outlier, un mínimo local, un conflicto de merge o un damero.
+> También hay ayudas, como el café, que ralentiza a los enemigos durante unos segundos.
+> Aquí se ve cómo las letras completadas se ponen verdes mientras el personaje reproduce nuestras poses. Al terminar los seis exámenes aparece el boletín con las notas.
+
+**En pantalla:** la diapositiva 12 y después el fragmento de `Video_visión.mp4` de **8:24 a 8:54**, ya incluido en el montaje. Se ven las secuencias, las poses del jugador, el café y una bajada de nota de 10 a 9 al final. El boletín se menciona como funcionamiento del juego; no aparece en este recorte.
+
+## 13. La puntuación final (diapositiva 13) · 40 s
+
+> Estos son los resultados que recogemos de la calibración y de la demo.
+> El error RMS de calibración fue de 0,88 píxeles. En el juego observamos entre 22 y 29 FPS, casi siempre por encima de 25, así que la interacción se mantiene en tiempo real.
+> Las letras de la demo dieron distancias entre 9 y 16, frente al umbral de aceptación de 40.
+> En las poses, la I, la T y la V entran casi siempre a la primera. La O es la que más cuesta, porque al juntar los brazos cambian los extremos de la silueta.
+
+**En pantalla:** la diapositiva 13. Sigue sus cuatro resultados en este orden: error de calibración arriba a la izquierda, FPS arriba a la derecha, distancias de letras abajo a la izquierda y poses abajo a la derecha. Habla de lo observado en la demo, sin presentarlo como un porcentaje de acierto medido.
+
+## 14. Próximos niveles (diapositiva 14) · 35 s
+
+> A partir de aquí tenemos cuatro mejoras posibles.
+> La primera sería añadir Kalman o CamShift para suavizar el seguimiento y mantenerlo cuando falle algún fotograma.
+> La segunda, actualizar el fondo poco a poco solo donde no esté la persona, para aguantar mejor los cambios de luz.
+> También automatizaríamos el ajuste del color HSV del rotulador, que ahora hacemos a mano.
+> Y en el juego podríamos ampliar las poses usando las piernas, añadir un segundo jugador y reconocer más letras en la contraseña.
+
+**En pantalla:** la diapositiva 14, siguiendo los bloques en orden: tracker, fondo, color y juego. Son propuestas de ampliación, no funciones de la versión actual.
+
+## 15. Cierre (diapositiva 15) · 10 s
+
+> Y esto es AirSpell. Tenéis el código, el informe y el vídeo en el repositorio que aparece en pantalla. ¡Muchas gracias!
+
+**En pantalla:** la diapositiva 15, dejando visible el enlace al repositorio hasta que termine la voz.
+
+---
+
 ## Consejos para grabar
 
 - Graba la voz por bloques: si te trabas, repites solo ese bloque.
 - Deja un segundo de silencio al principio y al final de cada bloque, que luego facilita mucho los cortes.
 - Pasa las diapositivas en el modo Presentar para que se vean las animaciones.
-- Las diapositivas 10 a 15 son de Miguel. En sus notas hay ideas de lo que puede contar.
+- Las diapositivas 1 a 9 son de Alonso y las 10 a 15, de Miguel. Si Miguel graba también la calibración, conserva ese audio como `Diapo_4`.
+- Guarda tu voz en `video/voz/`, con un archivo por diapositiva: `Diapo_10`, `Diapo_11`, `Diapo_12`, `Diapo_13`, `Diapo_14` y `Diapo_15` (por ejemplo, `Diapo_10.m4a`).
+- Las duraciones son orientativas: el montaje ajusta cada bloque a su audio. En los bloques 11 y 12, la narración acompaña a la diapositiva y al clip; no hay que sumar otra pausa para la demo.
