@@ -23,13 +23,18 @@ HOLD_VOTES = 7
 NEUTRAL_VOTES = 5
 
 # Thresholds relative to the head stick length in the neutral pose
-RAISED = 1.2      # an arm is raised above the head if its stick is longer than this
+RAISED = 1.2       # an arm is raised above the head if its stick is longer than this
 ARM_MIN = 1.0      # minimum stick length of an outstretched arm
-ARMS_OPEN = 1.0   # minimum hand-hand distance for Y and T
-LEGS_OPEN = 0.6    # minimum foot-foot distance for X
+ARMS_OPEN = 1.0    # minimum hand-hand distance for V and T
+HOLE_MIN = 0.15    # minimum area of the hole of O (x ref^2): smaller gaps are not a ring
+ARM_RISE = 0.25    # O: halfway from the elbow to the body the arm is this much above the elbow
+ELBOW_OUT = 0.9    # an elbow sticks out this far from the centroid...
+ELBOW_MAX = 1.8    # ...but not as far as a hand of a T
+ELBOW_LOW = 0.3    # an elbow is not lower than this below the centroid (shoulder height)
+
+BORDER = 6         # points this close to the bottom border are where the frame cuts the body
 
 kernel = np.ones((5, 5), np.uint8)
-vertical_kernel = np.ones((31, 5), np.uint8)
 
 
 def segment_body(bg, small):
@@ -43,20 +48,21 @@ def segment_body(bg, small):
     mask = cv2.dilate(mask, kernel, iterations=4)
     mask = cv2.erode(mask, kernel, iterations=2)
 
-    # Vertical closing: joins the legs to the torso when the waist is missed
-    mask = cv2.dilate(mask, vertical_kernel)
-    mask = cv2.erode(mask, vertical_kernel)
-
-    # Keep only the biggest blob (the person), filled
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    # Biggest blob (the person) and its holes (two-level hierarchy: outer contours
+    # and the holes inside them)
+    contours, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
     silhouette = np.zeros_like(mask)
-    if not contours:
-        return silhouette, None
-    body = max(contours, key=cv2.contourArea)
+    outer = [i for i in range(len(contours)) if hierarchy[0][i][3] < 0]
+    if not outer:
+        return silhouette, None, []
+    index = max(outer, key=lambda i: cv2.contourArea(contours[i]))
+    body = contours[index]
     if cv2.contourArea(body) < MIN_BODY_AREA:
-        return silhouette, None
+        return silhouette, None, []
+    holes = [contours[i] for i in range(len(contours)) if hierarchy[0][i][3] == index]
     cv2.drawContours(silhouette, [body], -1, 255, -1)
-    return silhouette, body
+    cv2.drawContours(silhouette, holes, -1, 0, -1)
+    return silhouette, body, holes
 
 
 def find_extremities(contour, centroid, shape):
@@ -69,10 +75,10 @@ def find_extremities(contour, centroid, shape):
     k = max(n // 100, 1)
     d = np.convolve(np.concatenate([d[-k:], d, d[:k]]), np.ones(2 * k + 1) / (2 * k + 1), mode="valid")
 
-    # Points on the bottom border are not extremities (legs cut by the frame);
+    # Points on the bottom border are not extremities (body cut by the frame);
     # the top and side borders are kept (hands raised out of the frame are still arms)
     h, w = shape
-    d[points[:, 1] >= h - 2] = 0
+    d[points[:, 1] >= h - BORDER] = 0
     d = d.astype(np.float32)
 
     # Local maximum = equal to the maximum of its neighbourhood (1D dilation)
@@ -104,10 +110,8 @@ def make_stick(centroid, point):
         direction = "DIAG_UP"     # arm up and open
     elif elevation > -25:
         direction = "SIDE"        # horizontal arm
-    elif elevation > -50:
-        direction = None          # arm down and open (not used)
     else:
-        direction = "LEG"
+        direction = None          # arm down (not used)
     return {"point": point, "length": math.hypot(dx, dy), "dx": dx, "direction": direction}
 
 
@@ -120,9 +124,25 @@ def pair(sticks):
     return max(left, key=lambda s: s["length"]), max(right, key=lambda s: s["length"])
 
 
-def classify_pose(sticks, ref):
-    """Return (pose, hands pair, feet pair, hand distance, foot distance)."""
-    groups = {"UP": [], "DIAG_UP": [], "SIDE": [], "LEG": []}
+def find_elbows(extremes, sticks, centroid, ref):
+    """Elbows: the outermost point of each side, out from the body (but not as far as the
+    hands of a T) and about shoulder height or higher. None unless both are found.
+    (In a V or a T the outermost points may be the hands: the other checks tell them apart.)"""
+    if extremes is None:
+        return None
+    for e in extremes:
+        out = abs(e[0] - centroid[0])
+        if not ELBOW_OUT * ref <= out <= ELBOW_MAX * ref or e[1] > centroid[1] + ELBOW_LOW * ref:
+            return None
+    return extremes
+
+
+def classify_pose(sticks, ref, extremes, centroid, hole_top, top_at):
+    """Return (pose, hands pair or None, elbows or None).
+    extremes: outermost points of each side of the silhouette,
+    hole_top: top y of the hole the arms close over the head (None if there is no hole),
+    top_at(x): top y of the silhouette at column x (to see if the forearms rise, O)."""
+    groups = {"UP": [], "DIAG_UP": [], "SIDE": []}
     for s in sticks:
         if s["direction"] in groups:
             groups[s["direction"]].append(s)
@@ -139,34 +159,55 @@ def classify_pose(sticks, ref):
         for s in sticks:
             if s["direction"] == direction and s not in groups[direction]:
                 s["direction"] = None
+    side = groups["SIDE"]
 
-    diag = pair(groups["DIAG_UP"])
-    side = pair(groups["SIDE"])
-    hands = diag or side
-    feet = pair(groups["LEG"])
+    if ref is None:
+        # Not calibrated yet: only the neutral pose (it gives the reference)
+        return ("NEUTRAL" if not side and not groups["DIAG_UP"] else None), None, None
 
-    # Distances between extremities, relative to the head stick of the neutral pose
-    hands_dist = math.dist(hands[0]["point"], hands[1]["point"]) / ref if hands and ref else None
-    feet_dist = math.dist(feet[0]["point"], feet[1]["point"]) / ref if feet and ref else None
+    # Raised arms: upward sticks clearly longer than the head stick (or cut by the top border)
+    raised = [s for s in groups["UP"] + groups["DIAG_UP"] if s["length"] > RAISED * ref or s["point"][1] <= 2]
+    up_pair, side_pair = pair(raised), pair(side)
 
-    # Raised arm: an upward stick (vertical or a bit open) clearly longer than the head
-    upward = groups["UP"] + groups["DIAG_UP"]
-    # (or cut by the top border: with the arms down the whole body fits in the frame)
-    raised = ref is not None and any(s["length"] > RAISED * ref or s["point"][1] <= 2 for s in upward)
-    arms_out = groups["SIDE"] or groups["DIAG_UP"]
+    def distance(hands):
+        return math.dist(hands[0]["point"], hands[1]["point"]) / ref
 
-    pose = None
-    if diag and hands_dist and hands_dist > ARMS_OPEN:
-        pose = "X" if feet_dist and feet_dist > LEGS_OPEN else "Y"
-    elif side and hands_dist and hands_dist > ARMS_OPEN:
-        pose = "T"
-    elif raised and len(groups["SIDE"]) == 1:
-        pose = "L"
-    elif raised and not groups["SIDE"]:
-        pose = "I"         # arms up, vertical or not open enough for a Y
-    elif not raised and not arms_out:
-        pose = "NEUTRAL"
-    return pose, hands, feet, hands_dist, feet_dist
+    def forearms_rise(elbows):
+        # O: halfway from each elbow to the body, the silhouette is well above the elbow
+        # (the forearm goes up to the head). In a T it is only the horizontal arm
+        for e in elbows:
+            middle = int((e[0] + centroid[0]) / 2)
+            if e[1] - top_at(middle) < ARM_RISE * ref:
+                return False
+        return True
+
+    upward = [s for s in sticks if s["direction"] in ("UP", "DIAG_UP")]
+    is_v = up_pair and all(s["direction"] == "DIAG_UP" for s in up_pair) and distance(up_pair) > ARMS_OPEN
+
+    # Elbows up and out (shoulder height or higher)
+    elbows = find_elbows(extremes, sticks, centroid, ref)
+
+    if hole_top is not None:
+        # Ring over the head (only the arms closed over the head make a hole there)
+        return "O", None, elbows
+    if is_v:
+        # (in a V the outermost points are the hands: they can look like elbows)
+        return "V", up_pair, None
+    if elbows is not None and forearms_rise(elbows):
+        # Elbows up and out, forearms going up to the head: the arms are bent over the
+        # head (hands together, maybe resting on it)
+        return "O", None, elbows
+    if side_pair and distance(side_pair) > ARMS_OPEN:
+        return "T", side_pair, None
+    if raised and len(side) == 1:
+        return "L", None, None
+    if up_pair:
+        return "I", up_pair, None
+    if raised:
+        return "I", None, None
+    if not side and not groups["DIAG_UP"]:
+        return "NEUTRAL", None, None
+    return None, None, None
 
 
 def full(p):
@@ -206,20 +247,49 @@ class PoseDetector:
             cv2.putText(frame, text, (20, 180), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
             return None
 
-        self.mask, body = segment_body(self.bg, small)
+        self.mask, body, holes = segment_body(self.bg, small)
 
         pose = None
         if body is not None:
             M = cv2.moments(body)
             centroid = np.array([M["m10"] / M["m00"], M["m01"] / M["m00"]])
             sticks = [make_stick(centroid, p) for p in find_extremities(body, centroid, small.shape[:2])]
-            pose, hands, feet, hands_dist, feet_dist = classify_pose(sticks, self.ref)
+
+            # Outermost point of each side (not near the bottom border, where the body is cut).
+            # Of the points almost as far out, the lowest one: on a vertical forearm (U)
+            # it is the elbow, not the hand
+            ups = [s["length"] for s in sticks if s["direction"] == "UP"]
+            scale = self.ref or (max(ups) if ups else 0)
+            points = body[:, 0, :]
+            points = points[points[:, 1] < small.shape[0] - BORDER]
+            extremes = None
+            if len(points):
+                tol = 0.1 * scale
+                left = points[points[:, 0] <= points[:, 0].min() + tol]
+                right = points[points[:, 0] >= points[:, 0].max() - tol]
+                extremes = (left[left[:, 1].argmax()], right[right[:, 1].argmax()])
+
+            # Hole above the centroid, big enough: the arms close a ring over the head
+            ring = []
+            for hole in holes:
+                Mh = cv2.moments(hole)
+                if Mh["m00"] > 0 and Mh["m00"] >= HOLE_MIN * scale ** 2 and Mh["m01"] / Mh["m00"] < centroid[1]:
+                    ring.append(hole)
+
+            hole_top = min(int(hole[:, 0, 1].min()) for hole in ring) if ring else None
+
+            def top_at(x):
+                # Top of the silhouette at column x
+                column = body[:, 0, :][np.abs(body[:, 0, 0] - x) <= max(0.1 * scale, 2)]
+                return int(column[:, 1].min()) if len(column) else small.shape[0]
+
+            pose, hands, elbows = classify_pose(sticks, self.ref, extremes, centroid, hole_top, top_at)
+            hands_dist = math.dist(hands[0]["point"], hands[1]["point"]) / self.ref if hands and self.ref else None
 
             # Scale of the body: head stick in the neutral pose (smoothed), only measured
             # with the whole body inside the frame (not while walking in)
             x, y, w, h = cv2.boundingRect(body)
             inside = x > 2 and y > 2 and x + w < small.shape[1] - 2
-            ups = [s["length"] for s in sticks if s["direction"] == "UP"]
             head = max(ups) if ups else None
             upward = [s["length"] for s in sticks if s["direction"] in ("UP", "DIAG_UP")]
             if pose == "NEUTRAL" and inside and head:
@@ -230,24 +300,34 @@ class PoseDetector:
                 cv2.putText(frame, f"Top stick: {max(upward) / self.ref:.2f} x ref (raised > {RAISED})", (20, 345),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
 
+            # Elbows (orange): the star skeleton does not find them
+            if elbows is not None:
+                for e in elbows:
+                    p = full(e)
+                    cv2.circle(frame, p, 10, (0, 140, 255), -1)
+                    cv2.putText(frame, "ELBOW", (p[0] + 12, p[1]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 140, 255), 2)
+
+            # Ring of O and X (magenta)
+            for hole in ring:
+                cv2.polylines(frame, [(hole / SCALE).astype(np.int32)], True, (255, 0, 255), 3)
+
             # Star skeleton: a stick from the centroid to each extremity
             c = full(centroid)
             for s in sticks:
-                # Legs magenta, arms/head cyan, ignored sticks (shoulders, hands down) gray
-                color = {"LEG": (255, 0, 255), None: (128, 128, 128)}.get(s["direction"], (255, 255, 0))
+                # Arms/head cyan, ignored sticks (shoulders, hands down) gray
+                color = (255, 255, 0) if s["direction"] else (128, 128, 128)
                 p = full(s["point"])
                 cv2.line(frame, c, p, color, 3)
                 cv2.circle(frame, p, 10, (0, 0, 255), -1)
                 cv2.putText(frame, s["direction"] or "-", (p[0] + 12, p[1]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
             cv2.circle(frame, c, 10, (0, 255, 0), -1)
 
-            # Distances between the hands and between the feet
-            for ends, dist in ((hands, hands_dist), (feet, feet_dist)):
-                if ends and dist:
-                    p, q = full(ends[0]["point"]), full(ends[1]["point"])
-                    cv2.line(frame, p, q, (0, 255, 255), 2)
-                    mid = ((p[0] + q[0]) // 2, (p[1] + q[1]) // 2 - 10)
-                    cv2.putText(frame, f"{dist:.2f}", mid, cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
+            # Distance between the hands
+            if hands and hands_dist:
+                p, q = full(hands[0]["point"]), full(hands[1]["point"])
+                cv2.line(frame, p, q, (0, 255, 255), 2)
+                mid = ((p[0] + q[0]) // 2, (p[1] + q[1]) // 2 - 10)
+                cv2.putText(frame, f"{hands_dist:.2f}", mid, cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
 
             # Tracker: bounding box of the body
             cv2.rectangle(frame, full((x, y)), full((x + w, y + h)), (0, 255, 0), 2)
