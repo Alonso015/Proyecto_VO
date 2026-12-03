@@ -16,7 +16,7 @@ def get_chessboard_points(chessboard_shape, dx, dy):
     points = []
     for i in range(cols):
         for j in range(rows):
-            points.append([j * dx, i * dy, 0.0])
+            points.append([j * dx, i * dy, 0.0])     
     return np.array(points, dtype=np.float32)
 
 

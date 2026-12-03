@@ -1,14 +1,3 @@
-"""Fixed camera settings for the background subtraction of phase 2.
-
-The webcam raises its exposure when a face appears (automatic exposure and
-backlight compensation), which changes the whole image. While phase 2 runs:
-  * exposure fixed at -5 (2^-5 s ~ 1/32 s: longer exposures drop below 30 FPS),
-  * backlight compensation and automatic white balance off,
-  * the image is darker, so it is multiplied by a fixed gain (computed once)
-    to get the brightness of the automatic mode. A gain keeps the contrast.
-The original settings are restored with unlock().
-"""
-
 import cv2
 
 EXPOSURE = -5

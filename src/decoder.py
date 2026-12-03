@@ -1,13 +1,3 @@
-"""Sequence decoder of the security system.
-
-Stores up to len(password) consecutive letters and, when the sequence is
-complete, compares it in order with the password:
-  * correct order   -> access granted (unlocked)
-  * wrong order     -> the attempt is forgotten and it starts again
-An unrecognized stroke, a timeout without new letters or a manual reset
-also forget the current sequence.
-"""
-
 import time
 
 

@@ -1,17 +1,3 @@
-"""Phase 2: body poses with a star skeleton (I, Y, T, L, X), without color.
-
-  * Silhouette: background subtraction (MOG2). The background is learned with
-    nobody in the frame (key 'b') and then frozen, so only the person is
-    foreground. The camera exposure is fixed meanwhile (camera_settings.py).
-  * Star skeleton (Fujiyoshi and Lipton, 1998): the extremities (head, hands,
-    feet) are the local maxima of the distance from the silhouette centroid
-    to its contour. A stick goes from the centroid to each extremity.
-  * Pose: direction of each stick and distances between the extremities
-    (hand-hand, foot-foot), normalized by the head stick of the neutral pose.
-  * A pose is confirmed when it is held for HOLD_FRAMES frames, and the arms
-    must go back down (neutral pose) before the next one.
-"""
-
 import math
 from collections import deque
 import cv2

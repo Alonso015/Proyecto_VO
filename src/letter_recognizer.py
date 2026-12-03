@@ -1,12 +1,3 @@
-"""Letter recognition from a single stroke drawn in the air.
-
-Template matching based on the $1 Unistroke Recognizer
-(Wobbrock, Wilson and Li, UIST 2007), without the rotation step,
-because the orientation of a letter matters.
-
-    stroke -> smooth -> resample to N points -> scale -> center -> compare with templates
-"""
-
 import json
 import os
 import numpy as np

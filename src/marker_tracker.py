@@ -8,8 +8,8 @@ from pose_detector import PoseDetector
 from camera_settings import CameraLock
 
 # HSV range of the finger marker (find it with src/hsv_ranges.py)
-LOWER_MARKER = (30, 50, 140)
-UPPER_MARKER = (100, 255, 255)
+LOWER_MARKER = (48, 93, 227)
+UPPER_MARKER = (255, 255, 255)
 
 
 
@@ -211,4 +211,4 @@ def main(camera_index=0, width=1280, height=720):
 
 
 if __name__ == "__main__":
-    main(camera_index=0, width=1280, height=720)
+    main(camera_index=1, width=1280, height=720)
