@@ -4,12 +4,14 @@ from undistort import get_undistort_maps
 
 
 def nothing(x):
+    """Sirve de función vacía para las barras de ajuste de OpenCV."""
     pass
 
 
 def get_hsv_color_ranges(image: np.array):
+    """Permite ajustar el rango HSV del marcador sobre una imagen."""
 
-    # Create a window (resizable, so the whole frame is scaled into it)
+    # Crea una ventana ajustable para mostrar la imagen completa.
     cv2.namedWindow('image', cv2.WINDOW_NORMAL)
     cv2.resizeWindow("image", 960, 800)
 
@@ -76,6 +78,7 @@ def get_hsv_color_ranges(image: np.array):
 
 
 def main(camera_index=0, width=1280, height=720):
+    """Abre la cámara y captura una imagen para ajustar el color del marcador."""
     cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
     if not cap.isOpened():
         print(f"Could not open the camera (index {camera_index}).")
@@ -109,7 +112,7 @@ def main(camera_index=0, width=1280, height=720):
     cap.release()
     cv2.destroyAllWindows()
 
-    # Tune the HSV range of the marker on the captured frame
+    # Ajusta el rango HSV del marcador sobre la imagen capturada.
     if frame is not None:
         get_hsv_color_ranges(frame)
 

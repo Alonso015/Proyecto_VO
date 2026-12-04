@@ -1,37 +1,29 @@
-"""Pixel-art sprites drawn in code.
-
-Each sprite is a list of strings: one character per pixel, '.' is transparent
-and every other character is a color of PALETTE. The game is drawn on a small
-canvas and enlarged with nearest-neighbour interpolation, so lines and
-sprites keep the pixel look.
-"""
-
 import cv2
 import numpy as np
 
-# BGR colors
+# Colores en formato BGR.
 PALETTE = {
-    "k": (30, 25, 25),      # black
-    "w": (240, 240, 240),   # white
-    "e": (150, 150, 150),   # grey
-    "d": (90, 85, 80),      # dark grey
-    "s": (150, 190, 235),   # skin
-    "h": (40, 55, 80),      # hair
-    "p": (150, 90, 150),    # purple (dark circles under the eyes)
-    "b": (170, 110, 50),    # blue
-    "j": (120, 70, 40),     # jeans
-    "r": (60, 60, 220),     # red
-    "o": (40, 140, 250),    # orange
-    "y": (60, 220, 240),    # yellow
-    "g": (80, 190, 80),     # green
-    "c": (220, 190, 60),    # cyan
-    "m": (190, 80, 170),    # magenta
-    "n": (40, 75, 120),     # brown
+    "k": (30, 25, 25),      # Negro.
+    "w": (240, 240, 240),   # Blanco.
+    "e": (150, 150, 150),   # Gris.
+    "d": (90, 85, 80),      # Gris oscuro.
+    "s": (150, 190, 235),   # Piel.
+    "h": (40, 55, 80),      # Pelo.
+    "p": (150, 90, 150),    # Morado para las ojeras.
+    "b": (170, 110, 50),    # Azul.
+    "j": (120, 70, 40),     # Vaqueros.
+    "r": (60, 60, 220),     # Rojo.
+    "o": (40, 140, 250),    # Naranja.
+    "y": (60, 220, 240),    # Amarillo.
+    "g": (80, 190, 80),     # Verde.
+    "c": (220, 190, 60),    # Cian.
+    "m": (190, 80, 170),    # Magenta.
+    "n": (40, 75, 120),     # Marrón.
 }
 
 
 def make(rows, scale=2):
-    """Sprite (list of strings) -> (BGR image, mask), enlarged scale times."""
+    """Convierte un dibujo de caracteres en una imagen BGR y una máscara ampliadas según scale."""
     h, w = len(rows), max(len(r) for r in rows)
     img = np.zeros((h, w, 3), np.uint8)
     mask = np.zeros((h, w), bool)
@@ -46,7 +38,7 @@ def make(rows, scale=2):
 
 
 def blit(canvas, sprite, x, y):
-    """Draw a sprite with its top-left corner at (x, y), clipped to the canvas."""
+    """Coloca el dibujo con su esquina superior izquierda en (x, y), recortándolo al lienzo."""
     img, mask = sprite
     h, w = mask.shape
     x, y = int(x), int(y)
@@ -60,12 +52,13 @@ def blit(canvas, sprite, x, y):
 
 
 def size(sprite):
+    """Devuelve el ancho y el alto de un dibujo."""
     h, w = sprite[1].shape
     return w, h
 
 
 def scaled(sprite, k):
-    """Sprite enlarged k times (nearest neighbour, keeps the pixel look)."""
+    """Amplía el dibujo k veces con vecino más cercano para conservar el aspecto de píxeles."""
     img, mask = sprite
     h, w = mask.shape
     new = (max(int(w * k), 1), max(int(h * k), 1))
@@ -73,7 +66,7 @@ def scaled(sprite, k):
             cv2.resize(mask.astype(np.uint8), new, interpolation=cv2.INTER_NEAREST).astype(bool))
 
 
-# --- Student (head and torso; arms and legs are drawn as lines to follow the pose)
+# Estudiante: cabeza y torso; los brazos y piernas se dibujan con líneas según la pose.
 STUDENT = make([
     "...hhhhh...",
     "..hhhhhhh..",
@@ -91,7 +84,7 @@ STUDENT = make([
     "..bbbbbbb..",
 ])
 
-# --- Wave 1: Sistemas de Control
+# Examen 1: Sistemas de Control.
 PID = make([
     "....y.....",
     "....e.....",
@@ -148,7 +141,7 @@ STEP = make([
     "oooooooooo",
 ])
 
-# --- Power-ups
+# Ayudas del juego.
 COFFEE = make([
     ".e.e.e..",
     "..e.e...",
@@ -184,7 +177,7 @@ CHEAT_SHEET = make([
     "wwwwwwww",
 ])
 
-# --- Wave 2: Series Temporales
+# Examen 2: Series Temporales.
 DATATHON = make([
     "..wwwwww..",
     ".w...k..w.",
@@ -234,7 +227,7 @@ RESIDUAL = make([
     "e.ee.ee.",
 ])
 
-# --- Wave 3: Optimizacion y Simulacion
+# Examen 3: Optimización y Simulación.
 BIG_M = make([
     "rr........rr",
     "rrr......rrr",
@@ -275,7 +268,7 @@ SOLVER = make([
     ".ddddddd.",
 ])
 
-# --- Wave 4: Geometria Computacional
+# Examen 4: Geometría Computacional.
 HULL = make([
     "..ooooo..",
     ".o.....o.",
@@ -313,7 +306,7 @@ VORONOI = make([
     "...mmm...",
 ])
 
-# --- Wave 5: Paradigmas de Programacion
+# Examen 5: Paradigmas de Programación.
 SOLID = make([
     "dddddddddddd",
     "deeeeeeeeeed",
@@ -376,7 +369,7 @@ TASK = make([
     "yyyy",
 ])
 
-# --- Wave 6: Vision por Ordenador
+# Examen 6: Visión por Ordenador.
 CHESSBOARD = make([
     "kwkwkwkw",
     "wkwkwkwk",

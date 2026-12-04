@@ -8,40 +8,41 @@ from pose_detector import PoseDetector
 from camera_settings import CameraLock
 from game import Game
 
-# HSV range of the finger marker (find it with src/hsv_ranges.py)
+# Rango HSV del marcador; se ajusta con src/hsv_ranges.py.
 LOWER_MARKER = (48, 93, 227)
 UPPER_MARKER = (255, 255, 255)
 
 
 
-# Minimum contour area (in pixels) to accept a detection
+# Área mínima del contorno, en píxeles, para aceptar una detección.
 MIN_AREA = 150
 
 kernel = np.ones((5, 5), np.uint8)
 
-# Letters of the alphabet (keys 1..5 select the letter in template mode)
+# Letras disponibles; las teclas 1 a 5 eligen la letra en modo plantillas.
 LETTERS = ["L", "V", "Z", "C", "S"]
 
-# Minimum number of points of a valid stroke
+# Número mínimo de puntos de un trazo válido.
 MIN_POINTS = 10
 
-# Password of the security system (sequence of 4 letters)
+# Contraseña del sistema: secuencia de cuatro letras.
 PASSWORD = ["L", "Z", "V", "C"]
 
 
 def segment_marker(frame):
-    # Color segmentation in HSV (Lab 1)
+    """Crea y limpia una máscara para aislar el color del marcador."""
+    # Separa el color del marcador en HSV, como en el Lab 1.
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     mask = cv2.inRange(hsv, LOWER_MARKER, UPPER_MARKER)
 
-    # Morphology (Lab 3): erosion removes small noise, dilation fills holes
+    # Morfología del Lab 3: la erosión quita ruido y la dilatación rellena huecos.
     mask = cv2.erode(mask, kernel)
     mask = cv2.dilate(mask, kernel, iterations=2)
     return mask
 
 
 def find_marker(mask):
-    # Keep the biggest blob and return its centroid
+    """Busca el contorno más grande del marcador y calcula su centro."""
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
         return None
@@ -53,6 +54,7 @@ def find_marker(mask):
 
 
 def main(camera_index=0, width=1280, height=720):
+    """Gestiona la cámara, la contraseña, las poses y el juego completo."""
     cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
     if not cap.isOpened():
         print(f"Could not open the camera (index {camera_index}).")
@@ -61,30 +63,30 @@ def main(camera_index=0, width=1280, height=720):
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
 
-    camera_lock = CameraLock(cap)   # fixed exposure during phase 2
+    camera_lock = CameraLock(cap)   # Exposición fija durante la fase 2.
 
     map1, map2 = get_undistort_maps((width, height))
 
     window_name = "Marker tracker - 's' start, 'e' end, 't' templates, 'u' undo, 'b' background, 'r' reset, 'c' clear, 'q' quit"
-    # Resizable windows with an explicit size, so the whole image is scaled into them
+    # Ventanas ajustables con tamaño fijado para que se vea la imagen completa.
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window_name, 960, 540)
     cv2.namedWindow("Mask", cv2.WINDOW_NORMAL)
     cv2.resizeWindow("Mask", 480, 270)
 
-    trajectory = []      # stroke being drawn
-    strokes = []         # finished strokes
+    trajectory = []      # Trazo que se está dibujando.
+    strokes = []         # Trazos terminados.
     recording = False
     prev_time = time.time()
 
     recognizer = LetterRecognizer("data/templates.json")
-    template_mode = False   # True: finished strokes are saved as templates
+    template_mode = False   # Si es True, los trazos terminados se guardan como plantillas.
     template_letter = LETTERS[0]
-    message = ""            # result shown on screen
-    last_key = ""           # last key pressed (shown on screen, to check the keyboard works)
+    message = ""            # Resultado que aparece en pantalla.
+    last_key = ""           # Última tecla pulsada, para comprobar que funciona el teclado.
     decoder = SequenceDecoder(PASSWORD)
     pose_detector = PoseDetector()
-    game = None             # game of phase 2 (created when the password is correct)
+    game = None             # Juego de la fase 2; se crea al introducir la contraseña correcta.
 
     try:
         while True:
@@ -93,9 +95,9 @@ def main(camera_index=0, width=1280, height=720):
                 print("No frame received (the camera may have been disconnected).")
                 break
 
-            # Undistort and mirror the image
-            frame = camera_lock.apply(frame)   # fixed gain while phase 2 has the camera locked
-            # The camera may ignore the requested resolution (it sends 2560x1440): resize, same framing
+            # Corrige la distorsión y muestra la imagen en espejo.
+            frame = camera_lock.apply(frame)   # Ganancia fija mientras la cámara está bloqueada en la fase 2.
+            # La cámara puede enviar 2560 × 1440 aunque se pida otra resolución; ajusta el tamaño sin cambiar el encuadre.
             if frame.shape[1] != width or frame.shape[0] != height:
                 frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
             frame = cv2.remap(frame, map1, map2, cv2.INTER_LINEAR)
@@ -105,27 +107,27 @@ def main(camera_index=0, width=1280, height=720):
             spell = None
 
             if decoder.unlocked and not template_mode:
-                # Phase 2: body poses with the star skeleton (background subtraction)
+                # Fase 2: poses del cuerpo con el esqueleto en estrella y la resta de fondo.
                 spell = pose_detector.process(frame)
                 mask = pose_detector.mask
                 if spell is not None:
                     print(f"Spell: {spell}")
             else:
-                # Phase 1: finger marker
+                # Fase 1: marcador del dedo.
                 center = find_marker(mask)
                 if center is not None:
-                    # Only store the points while recording
+                    # Solo guarda los puntos mientras se está grabando el trazo.
                     if recording:
                         trajectory.append(center)
                     cv2.circle(frame, center, 10, (0, 0, 255), -1)
-                # Marker state, so a missing marker is not taken for keys that do not work
+                # Estado del marcador para distinguir una pérdida de detección de un fallo del teclado.
                 if center is not None:
                     cv2.putText(frame, "Marker: OK", (20, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
                 else:
                     cv2.putText(frame, "Marker: not found (tune it with hsv_ranges.py)", (20, 180),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
 
-            # Draw the finished strokes (blue) and the current one (green)
+            # Dibuja los trazos terminados en azul y el actual en verde.
             for stroke in strokes:
                 for p, q in zip(stroke, stroke[1:]):
                     cv2.line(frame, p, q, (255, 0, 0), 4)
@@ -139,7 +141,7 @@ def main(camera_index=0, width=1280, height=720):
                 cv2.putText(frame, f"Key: {last_key}", (width - 200, height - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.9,
                             (255, 255, 255), 2)
 
-            # Security system: password state
+            # Sistema de seguridad: estado de la contraseña.
             decoder.update()
             if not template_mode:
                 color = (0, 255, 0) if decoder.unlocked else (0, 0, 255)
@@ -148,7 +150,7 @@ def main(camera_index=0, width=1280, height=720):
                             cv2.FONT_HERSHEY_SIMPLEX, 1.2, color, 3)
                 cv2.putText(frame, decoder.message, (20, 135), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
 
-            # Mode and last result
+            # Modo de funcionamiento y último resultado.
             if template_mode:
                 n = len(recognizer.templates.get(template_letter, []))
                 info = f"TEMPLATES: letter {template_letter} ({n} saved) - keys 1-{len(LETTERS)} letter, u undo"
@@ -166,7 +168,7 @@ def main(camera_index=0, width=1280, height=720):
 
             output = frame
             if decoder.unlocked and not template_mode:
-                # Phase 2: the game, with the camera in a corner
+                # Fase 2: juego con la cámara en una esquina.
                 if game is None:
                     game = Game()
                 game.update(dt, spell, pose_detector.candidate, pose_detector.ref is not None)
@@ -176,17 +178,17 @@ def main(camera_index=0, width=1280, height=720):
             cv2.imshow(window_name, output)
             cv2.imshow("Mask", mask)
 
-            # Key pressed (in lower case, so it also works with Caps Lock on)
+            # Pasa la tecla a minúscula para que funcione también con Bloq Mayús.
             code = cv2.waitKey(1) & 0xFF
             key = chr(code).lower() if code != 255 else ""
             if key:
                 last_key = "Esc" if code == 27 else key
             if key == 's' and not recording:
-                # Start a new stroke
+                # Empieza un trazo nuevo.
                 recording = True
                 trajectory = []
             if key == 'e' and recording:
-                # End the stroke and keep it
+                # Termina el trazo y lo guarda.
                 recording = False
                 if len(trajectory) >= MIN_POINTS:
                     strokes.append(trajectory)
@@ -211,7 +213,7 @@ def main(camera_index=0, width=1280, height=720):
                 template_mode = not template_mode
                 message = ""
             if key == 'u' and template_mode:
-                # Undo: remove the last template of the selected letter
+                # Deshacer: borra la última plantilla de la letra seleccionada.
                 if recognizer.remove_last_template(template_letter):
                     message = f"Last template of {template_letter} removed"
                 else:
@@ -220,14 +222,14 @@ def main(camera_index=0, width=1280, height=720):
             if template_mode and key.isdigit() and 1 <= int(key) <= len(LETTERS):
                 template_letter = LETTERS[int(key) - 1]
             if key == 'r':
-                # Forget the sequence (and lock again if it was unlocked)
+                # Borra la secuencia y vuelve a bloquear el sistema si estaba desbloqueado.
                 decoder.lock()
                 strokes = []
                 pose_detector = PoseDetector()
                 camera_lock.unlock()
                 game = None
             if key == 'b':
-                # Fix the exposure and learn the background of phase 2 (nobody in the frame)
+                # Fija la exposición y aprende el fondo de la fase 2 sin nadie delante.
                 camera_lock.lock()
                 pose_detector.learn_background()
             if key == 'c':

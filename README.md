@@ -1,93 +1,97 @@
 # AirSpell
 
-Proyecto de Visión por Ordenador (3º, Comillas ICAI). La idea es controlar el ordenador solo con la webcam, sin tocar el teclado más que para empezar y acabar los trazos.
+Proyecto final de Visión por Ordenador I, de 3.º de Ingeniería Matemática en Comillas ICAI.
 
-Tiene dos partes:
+El programa tiene dos fases:
 
-1. **Escribir en el aire.** Llevas un marcador de color en el dedo y dibujas letras delante de la cámara. El programa sigue el marcador, reconoce cada letra y, si escribes la contraseña de 4 letras en el orden correcto, se desbloquea la siguiente fase.
-2. **Poses con el cuerpo.** Con la cámara fija y el fondo aprendido, se saca tu silueta y un esqueleto en estrella (cabeza y manos). A partir de ahí detecta cinco poses con los brazos: I, T, L, V y O. Estas poses son los controles del juego *Semana de finales* (está todavía en la rama `feat/juego-semana-finales`).
+1. **Seguridad:** escribir una contraseña de cuatro letras en el aire con un rotulador verde. La cámara sigue el rotulador y compara cada trazo con las plantillas guardadas.
+2. **Juego:** al introducir la contraseña correcta, se desbloquea *Semana de finales*. El jugador hace poses con los brazos para eliminar enemigos y superar seis exámenes.
 
-En `Video_visión.mp4` hay una demo de cómo funciona y en `Propuesta_AirSpell-1.pdf` está la propuesta inicial.
+Usamos visión clásica con OpenCV y NumPy, sin redes neuronales.
 
-## Qué necesitas
+## Entrega
 
-- Python 3
-- Una webcam
-- Las librerías:
+- [Informe final en PDF](informe/Informe_AirSpell.pdf).
+- [Vídeo final con explicación y demostración](video/AirSpell_video.mp4).
+- Código del proyecto en `src/`, con los datos necesarios para ejecutarlo y las fotos de calibración.
+
+## Instalación
+
+Se necesita Windows, Python 3, una webcam y un rotulador o marcador verde.
+
+Desde la carpeta raíz del proyecto:
 
 ```bash
-pip install opencv-python numpy imageio
+python -m pip install -r requirements.txt
 ```
 
-Los scripts usan rutas relativas (`data/...`, `fotos_damero/...`), así que hay que lanzarlos **desde la carpeta raíz del repo**.
+Los scripts usan rutas relativas, así que los comandos deben ejecutarse desde esa carpeta.
 
 ## Cómo se usa
 
-### 1. Calibrar la cámara (solo una vez)
+### Calibración
+
+Ya se incluyen los parámetros de nuestra cámara en `data/calibration/calibration.npz`. Para recalibrar con las imágenes de `fotos_damero/`:
 
 ```bash
 python src/calibration.py
 ```
 
-Usa las fotos del damero de `fotos_damero/` y guarda los parámetros en `data/calibration/calibration.npz`. Ya hay una calibración guardada, así que si usas la misma cámara te lo puedes saltar. Para ver la imagen corregida en directo:
+El script calcula los parámetros y el RMS y guarda el resultado antes de ejecutar el programa principal. Con otra cámara hay que tomar nuevas fotos del damero y repetir la calibración.
 
-```bash
-python src/undistort.py
-```
-
-### 2. Ajustar el color del marcador
+### Ajuste del marcador
 
 ```bash
 python src/hsv_ranges.py
 ```
 
-Mueve las barras hasta que en la máscara solo se vea el marcador y copia los valores en `LOWER_MARKER` y `UPPER_MARKER` al principio de `src/marker_tracker.py`. Depende mucho de la luz, así que conviene hacerlo cada vez que cambias de sitio.
+Pulsa espacio para capturar una imagen y mueve las barras hasta aislar el verde del rotulador. Copia los límites en `LOWER_MARKER` y `UPPER_MARKER`, al principio de `src/marker_tracker.py`. Conviene revisarlos si cambia la iluminación.
 
-### 3. Lanzar el programa
+El programa principal utiliza la cámara de índice 0 y la herramienta HSV utiliza la de índice 1. Si no se abre la cámara correcta, cambia `camera_index` en la llamada a `main` al final del archivo correspondiente.
+
+### Ejecución
 
 ```bash
 python src/marker_tracker.py
 ```
 
-Teclas:
+La contraseña configurada es **L Z V C**. Para cada letra, pulsa `s`, dibújala y pulsa `e`.
 
-| Tecla | Qué hace |
-|-------|----------|
+Tras desbloquear la fase 2, sal del plano y pulsa `b` para aprender el fondo. Después vuelve a colocarte delante de la cámara con los brazos abajo. Mantén la cámara fija y deja visibles los brazos. Las poses son I, T, L, V y O; entre poses hay que bajar los brazos.
+
+| Tecla | Función |
+| --- | --- |
 | `s` / `e` | Empezar / terminar un trazo |
-| `t` | Modo plantillas (para grabar tus propias letras) |
-| `1`–`5` | En modo plantillas, elegir la letra (L, V, Z, C, S) |
-| `u` | Borrar la última plantilla de esa letra |
-| `b` | Fase 2: aprender el fondo (sal del plano antes de pulsarla) |
-| `c` | Borrar lo dibujado |
-| `r` | Reiniciar todo y volver a bloquear |
+| `t` | Entrar o salir del modo plantillas |
+| `1`–`5` | Elegir L, V, Z, C o S en modo plantillas |
+| `u` | Borrar la última plantilla de la letra seleccionada |
+| `b` | Fijar la exposición y aprender el fondo con la escena vacía |
+| `c` | Borrar los trazos dibujados |
+| `r` | Reiniciar y volver a bloquear el sistema |
 | `q` / `Esc` | Salir |
 
-Las letras se reconocen comparando el trazo con plantillas (`data/templates.json`), con una versión simplificada del *$1 Unistroke Recognizer*. Si no te reconoce bien las letras, graba unas cuantas plantillas tuyas con `t`: mejora bastante.
+Si las letras se reconocen mal, se pueden grabar nuevas plantillas con `t`. Se guardan en `data/templates.json`.
 
-## Estructura
+## Archivos
 
-```
-src/
-  calibration.py       calibración con el damero
-  undistort.py         corrección de distorsión
-  hsv_ranges.py        herramienta para sacar el rango HSV del marcador
-  marker_tracker.py    programa principal
-  letter_recognizer.py reconocimiento de letras
-  decoder.py           comprobación de la contraseña
-  pose_detector.py     silueta, esqueleto en estrella y poses (fase 2)
-  camera_settings.py   fija la exposición de la cámara en la fase 2
-data/                  calibración y plantillas de letras
-fotos_damero/          fotos usadas para calibrar
-Lab_Project/           enunciado y plantilla de la asignatura
-```
-
-## Ramas
-
-- `main`: la versión que funciona.
-- `feat/...`: cada fase se ha hecho en su rama y luego se ha mergeado a `main`.
-- `feat/juego-semana-finales`: el juego de la fase 2, en desarrollo.
-- `fix/resolucion-camara`: arreglo para cámaras que ignoran la resolución pedida.
+| Ruta | Contenido |
+| --- | --- |
+| `src/marker_tracker.py` | Programa principal y seguimiento del rotulador |
+| `src/calibration.py` | Calibración con el damero |
+| `src/undistort.py` | Mapas de corrección de la distorsión |
+| `src/hsv_ranges.py` | Ajuste del rango HSV del marcador |
+| `src/letter_recognizer.py` | Reconocimiento de letras mediante plantillas |
+| `src/decoder.py` | Comprobación de la contraseña |
+| `src/pose_detector.py` | Silueta, esqueleto en estrella y poses |
+| `src/camera_settings.py` | Control de exposición y brillo |
+| `src/game.py` | Juego Semana de finales |
+| `src/enemies.py` | Enemigos del juego |
+| `src/sprites.py` | Gráficos del juego |
+| `data/` | Parámetros de calibración y plantillas de letras |
+| `fotos_damero/` | Las 15 imágenes utilizadas en la calibración |
+| `informe/` | Informe final en PDF |
+| `video/` | Vídeo final |
 
 ## Autores
 
-Alonso y Miguel Sobral.
+Alonso Bernabé y Miguel Sobral.

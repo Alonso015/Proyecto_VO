@@ -1,22 +1,14 @@
-"""Enemies of the game, grouped by subject (one subject per exam).
-
-Every enemy asks for a sequence of poses and walks towards the student. Each
-type has its own sprite, name, damage and behaviour, based on a typical topic
-of the subject (a badly tuned PID oscillates, an unstable pole accelerates
-exponentially, Laplace splits into partial fractions...).
-"""
-
 import math
 import random
 import sprites as sp
 
-W, H = 320, 180                 # pixel-art canvas
-Y_MIN, Y_MAX = 70, 135          # spawn heights
-STUDENT_CENTER = (40, 110)      # Graham turns around this point
-HIT_X = 60                      # an enemy that reaches this x hits the student
-MAX_TASKS = 2                   # tasks of the SCRUM master alive at the same time
+W, H = 320, 180                 # Lienzo del juego en píxeles.
+Y_MIN, Y_MAX = 70, 135          # Alturas a las que aparecen los enemigos.
+STUDENT_CENTER = (40, 110)      # Punto alrededor del que gira Graham.
+HIT_X = 60                      # Cuando un enemigo llega a esta coordenada x, golpea al estudiante.
+MAX_TASKS = 2                   # Máximo de tareas del SCRUM master vivas a la vez.
 
-# kind: (sprite, name, damage, extra poses, speed factor)
+# Tipo: dibujo, nombre, daño, poses adicionales y factor de velocidad.
 TYPES = {
     # Sistemas de Control
     "PID": (sp.PID, "PID mal sintonizado", 1, 0, 1.0),
@@ -30,17 +22,17 @@ TYPES = {
     "OUTLIER": (sp.OUTLIER, "Outlier", 1, 0, 2.2),
     "OVERFIT": (sp.OVERFIT, "Red neuronal sobreajustada", 1, 0, 1.0),
     "RESIDUO": (sp.RESIDUAL, "Residuo no blanco", 1, 0, 1.0),
-    # Optimizacion y Simulacion
+    # Optimización y Simulación
     "BIGM": (sp.BIG_M, "Big-M (M = 10^6)", 2, 2, 0.6),
     "MINLOCAL": (sp.LOCAL_MIN, "Minimo local", 1, 0, 1.0),
     "NOACOTADO": (sp.UNBOUNDED, "Problema no acotado", 1, 0, 0.9),
     "GUROBI": (sp.SOLVER, "Gurobi", 1, 0, 1.0),
-    # Geometria Computacional
+    # Geometría Computacional
     "ENVOLVENTE": (sp.HULL, "Envolvente convexa", 1, 0, 0.7),
     "ANTIPODA": (sp.ANTIPODAL, "Antipoda", 1, 0, 1.0),
     "GRAHAM": (sp.GRAHAM, "Algoritmo de Graham", 1, 0, 1.0),
     "VORONOI": (sp.VORONOI, "Celda de Voronoi", 1, 0, 0.8),
-    # Paradigmas de Programacion
+    # Paradigmas de Programación
     "SOLID": (sp.SOLID, "Principios SOLID", 2, 0, 0.8),
     "LETRA": (sp.LETTER, "", 1, -9, 1.3),
     "RAMA": (sp.BRANCH, "Rama", 1, 0, 1.0),
@@ -48,13 +40,13 @@ TYPES = {
     "SINGLETON": (sp.SINGLETON, "Singleton", 1, 0, 1.0),
     "SCRUM": (sp.SCRUM, "SCRUM master", 1, 0, 1.0),
     "TAREA": (sp.TASK, "Tarea (3 story points)", 1, -9, 1.2),
-    # Vision por Ordenador
+    # Visión por Ordenador
     "DAMERO": (sp.CHESSBOARD, "Damero de calibracion", 1, 1, 0.9),
     "HARRIS": (sp.CORNER, "Esquina de Harris", 1, 0, 1.0),
     "RUIDO": (sp.NOISE, "Ruido sal y pimienta", 1, 0, 1.0),
 }
 
-# Enemies that appear in each exam (the others only appear from them)
+# Enemigos que pueden salir en cada examen; los demás aparecen a partir de ellos.
 WAVES = [
     ["PID", "POLO", "LAPLACE", "ESCALON"],
     ["DATATHON", "SARIMA", "OUTLIER", "OVERFIT", "RESIDUO"],
@@ -64,15 +56,15 @@ WAVES = [
     ["DAMERO", "HARRIS", "RUIDO"],
 ]
 
-# Enemy slots of the exam that each type uses: the ones that split, come back,
-# come in groups or create more enemies count as several
+# Huecos del examen que ocupa cada tipo: los que se dividen, vuelven,
+# aparecen en grupos o crean más enemigos cuentan como varios.
 COST = {"LAPLACE": 2, "SARIMA": 2, "RESIDUO": 2, "MINLOCAL": 2, "SOLID": 3, "RAMA": 2,
         "SINGLETON": 2, "SCRUM": 2}
 
 SOLID_LETTERS = {"S": "S: Single responsibility", "O": "O: Open/closed", "L": "L: Liskov",
                  "I": "I: Interface segregation", "D": "D: Dependency inversion"}
 
-# Messages when an enemy is destroyed or when it reaches the student
+# Mensajes al eliminar un enemigo o cuando alcanza al estudiante.
 KILL_MESSAGES = {
     "LAPLACE": "Fracciones simples!",
     "RESIDUO": "Queda autocorrelacion...",
@@ -93,58 +85,64 @@ HIT_MESSAGES = {
 
 
 def clamp(v, lo, hi):
+    """Limita un valor para que quede entre un mínimo y un máximo."""
     return max(lo, min(hi, v))
 
 
 class Target:
-    """Something with a sequence of poses: an enemy or a power-up."""
+    """Elemento con una secuencia de poses, como un enemigo o una ayuda."""
 
     def __init__(self, kind, sprite, seq, x, y, speed, name=""):
+        """Prepara la posición, el dibujo y la secuencia de un enemigo o una ayuda."""
         self.kind, self.sprite, self.seq = kind, sprite, seq
         self.x, self.y, self.x0, self.y0 = x, y, x, y
         self.speed = speed
-        self.name = self.label = name     # label: text under the sprite (may change)
-        self.progress = 0                 # poses of the sequence already done
+        self.name = self.label = name     # Texto debajo del dibujo; puede cambiar.
+        self.progress = 0                 # Poses de la secuencia que ya se han hecho.
         self.t = 0.0
 
     def advance(self, pose, steps=1):
-        """A pose was confirmed: True if it is part of this sequence."""
+        """Procesa una pose confirmada y devuelve True si se avanza en la secuencia."""
         if self.seq[self.progress] == pose:
             self.progress = min(self.progress + steps, len(self.seq))
             return True
-        self.progress = 1 if self.seq[0] == pose else 0   # wrong pose: start again
+        self.progress = 1 if self.seq[0] == pose else 0   # Pose incorrecta: se reinicia el avance.
         return self.progress > 0
 
     @property
     def done(self):
+        """Indica si se ha completado toda la secuencia de poses."""
         return self.progress >= len(self.seq)
 
 
 class Enemy(Target):
     def __init__(self, kind, seq, x, y, speed):
+        """Crea un enemigo con sus características y su comportamiento inicial."""
         sprite, name, damage, _, factor = TYPES[kind]
         super().__init__(kind, sprite, seq, x, y, speed * factor, name)
-        self.base_speed = speed     # speed of the exam (for the enemies it creates)
+        self.base_speed = speed     # Velocidad del examen para los enemigos que genere.
         self.damage = damage
-        self.revived = False        # Residuo, Minimo local, Singleton come back once
-        self.fake = 0.0             # Minimo local: seconds playing dead
-        self.partner = None         # Rama: the other branch of the merge
-        self.k = 1.0                # drawing scale (Problema no acotado grows)
-        self.visible = True         # Ruido blinks
-        self.cycle = -1             # Gurobi, Voronoi: last jump
-        self.next_task = 5.0        # SCRUM master: seconds to the next task
+        self.revived = False        # Residuo, Mínimo local y Singleton vuelven una vez.
+        self.fake = 0.0             # Mínimo local: segundos que se hace el muerto.
+        self.partner = None         # Rama: la otra rama con la que se mezcla.
+        self.k = 1.0                # Escala del dibujo; el Problema no acotado crece.
+        self.visible = True         # Ruido parpadea.
+        self.cycle = -1             # Último salto de Gurobi o Voronoi.
+        self.next_task = 5.0        # SCRUM master: segundos hasta la siguiente tarea.
         self.radius = math.hypot(x - STUDENT_CENTER[0], y - STUDENT_CENTER[1])   # Graham
 
     @property
     def targetable(self):
+        """Indica si el enemigo puede recibir poses en ese momento."""
         return self.fake <= 0
 
     def update(self, dt, game):
+        """Actualiza la posición y el comportamiento del enemigo con el tiempo."""
         self.t += dt
         t, kind = self.t, self.kind
 
         if self.fake > 0:
-            # Minimo local playing dead: it does not move; then it gets up again
+            # El Mínimo local se hace el muerto: se para y después vuelve a levantarse.
             self.fake -= dt
             self.label = "Optimo global?"
             if self.fake <= 0:
@@ -152,26 +150,26 @@ class Enemy(Target):
             return
 
         if kind == "PID":
-            # Damped oscillation (overshoot of a badly tuned PID)
+            # Oscilación amortiguada: sobrepaso de un PID mal ajustado.
             self.x -= self.speed * dt
             self.y = self.y0 + 22 * math.exp(-0.25 * t) * math.sin(5 * t)
         elif kind == "POLO":
-            # Unstable pole: exponential speed
+            # Polo inestable: la velocidad crece de forma exponencial.
             self.x -= self.speed * min(0.3 * math.exp(0.3 * t), 3.0) * dt
         elif kind == "ESCALON":
-            # Moves in steps
+            # Se mueve a saltos.
             self.x = self.x0 - 0.9 * self.speed * math.floor(t / 0.9)
         elif kind == "DATATHON":
-            # Faster and faster while its 48 hours run out
+            # Acelera mientras se agotan sus 48 horas.
             self.x -= self.speed * min(1 + t / 8, 3) * dt
             self.label = f"Datathon: quedan {max(0, 48 - int(4 * t))}h"
         elif kind == "NOACOTADO":
-            # Grows without limit (and hits harder when it is big)
+            # Va creciendo y hace más daño cuando es grande.
             self.x -= self.speed * dt
             self.k = min(1 + 0.08 * t, 2.2)
             self.damage = 2 if self.k > 1.6 else 1
         elif kind == "GUROBI":
-            # Presolve (stopped) for 2 s, then a jump towards the student
+            # Se para dos segundos para el presolve y después salta hacia el estudiante.
             phase, n = t % 3.0, int(t // 3.0)
             if phase < 2.0:
                 self.label = f"Gurobi: presolve... gap {max(0, 40 - 10 * n - int(5 * phase))}%"
@@ -180,7 +178,7 @@ class Enemy(Target):
                 self.x -= 0.35 * (self.x - HIT_X)
                 self.label = self.name
         elif kind == "GRAHAM":
-            # Spiral towards the student, sweeping angles
+            # Se acerca al estudiante en espiral, recorriendo distintos ángulos.
             self.radius -= self.speed * dt
             a = 0.9 * math.sin(1.2 * t)
             self.x = STUDENT_CENTER[0] + self.radius * math.cos(a)
@@ -188,7 +186,7 @@ class Enemy(Target):
             turn = "izquierda" if math.cos(1.2 * t) > 0 else "derecha: DESCARTADO!"
             self.label = f"Graham: giro a la {turn}"
         elif kind == "VORONOI":
-            # Teleports to another cell every 2.2 s
+            # Salta a otra celda cada 2,2 segundos.
             self.x -= self.speed * dt
             n = int(t // 2.2)
             if n != self.cycle:
@@ -197,7 +195,7 @@ class Enemy(Target):
                     self.x -= 20
                 self.cycle = n
         elif kind == "SCRUM":
-            # Sprints (2 s fast) and retrospectives (stopped); adds tasks while alive
+            # Alterna sprints rápidos de dos segundos y retrospectivas parado; añade tareas mientras vive.
             if t % 3.5 < 2.0:
                 self.x -= 1.4 * self.speed * dt
                 self.label = self.name
@@ -209,11 +207,11 @@ class Enemy(Target):
                 game.add_enemy(Enemy("TAREA", game.new_seq(1), self.x, clamp(self.y + 14, Y_MIN, Y_MAX + 10),
                                      self.base_speed))
         elif kind == "HARRIS":
-            # Follows the height of the student
+            # Sigue la altura del estudiante.
             self.x -= self.speed * dt
             self.y += (STUDENT_CENTER[1] - self.y) * min(0.8 * dt, 1)
         elif kind == "RUIDO":
-            # Blinks
+            # Parpadea.
             self.x -= self.speed * dt
             self.visible = t % 1.0 < 0.6
         else:
@@ -221,29 +219,29 @@ class Enemy(Target):
         self.y = clamp(self.y, 40, 150)
 
     def on_progress(self, game):
-        """A pose of its sequence was done (the sequence is not complete yet)."""
+        """Se ha completado una pose del enemigo, pero aún no toda su secuencia."""
         if self.kind == "ANTIPODA":
-            # Jumps to the antipodal point (the other side of the screen, vertically)
+            # Salta al punto antipodal, al otro lado de la pantalla en vertical.
             self.y = Y_MIN + Y_MAX - self.y
             self.x = min(self.x + 25, W - 15)
             game.say("Par antipodal!")
 
 
 def spawn(kind, x, y, speed, n, new_seq, recent):
-    """New enemies of this kind (some come in groups). recent: last poses of the player."""
+    """Crea enemigos de este tipo; recent contiene las últimas poses del jugador."""
     if kind == "OVERFIT" and len(recent) >= n:
-        seq = tuple(recent)[-n:]     # it learned your last poses
+        seq = tuple(recent)[-n:]     # Ha aprendido las últimas poses del jugador.
     else:
         seq = new_seq(n)
     enemy = Enemy(kind, seq, x, y, speed)
     group = [enemy]
     if kind == "SARIMA":
-        # Seasonal: they come in groups
+        # Componente estacional: aparecen en grupos.
         group.append(Enemy("SARIMA", new_seq(n), x + 45, clamp(y + 30, Y_MIN, Y_MAX), speed))
     elif kind == "OUTLIER":
         enemy.y = random.choice([Y_MIN - 20, Y_MAX + 10])
     elif kind == "RAMA":
-        # Two branches that merge after 3 s (see merge_branches)
+        # Dos ramas se mezclan tras tres segundos; véase merge_branches.
         other = Enemy("RAMA", new_seq(n), x, clamp(y + 22, Y_MIN, Y_MAX + 10), speed)
         enemy.y = clamp(y - 22, Y_MIN - 15, Y_MAX)
         enemy.name = enemy.label = "Rama main"
@@ -254,31 +252,31 @@ def spawn(kind, x, y, speed, n, new_seq, recent):
 
 
 def on_kill(enemy, new_seq):
-    """Enemies that appear when this one is destroyed."""
+    """Devuelve los enemigos que aparecen al eliminar este enemigo."""
     kind, speed = enemy.kind, enemy.base_speed
     new = []
     if kind == "LAPLACE":
-        # Splits into two partial fractions
+        # Se divide en dos fracciones simples.
         new = [Enemy("S", new_seq(1), enemy.x, clamp(enemy.y + dy, 40, 150), speed) for dy in (-15, 15)]
     elif kind == "RESIDUO" and not enemy.revived:
-        # Still autocorrelated: it comes back once
+        # Sigue autocorrelado y vuelve una vez.
         e = Enemy("RESIDUO", new_seq(len(enemy.seq)), min(enemy.x + 25, W - 15), enemy.y, speed)
         e.revived, e.label = True, "Residuo (sigue autocorrelado)"
         new = [e]
     elif kind == "MINLOCAL" and not enemy.revived:
-        # Plays dead for 1.5 s and gets up with a new sequence
+        # Se hace el muerto 1,5 segundos y se levanta con otra secuencia.
         e = Enemy("MINLOCAL", new_seq(len(enemy.seq)), enemy.x, enemy.y, speed)
         e.revived, e.fake = True, 1.5
         new = [e]
     elif kind == "SINGLETON" and not enemy.revived:
-        # The same instance again (same sequence), from the start
+        # Vuelve la misma instancia y la misma secuencia desde el principio.
         e = Enemy("SINGLETON", enemy.seq, W + 5, enemy.y, speed)
         e.revived, e.label = True, "Singleton: la misma instancia"
         new = [e]
     elif kind == "SOLID":
-        # Single responsibility: five letters, one pose each
+        # Responsabilidad única: cinco letras con una pose cada una.
         for i, letter in enumerate("SOLID"):
-            # Spread out (column of letters, a bit to the right of each other) so the names do not overlap
+            # Reparte las letras en una columna escalonada para que no se solapen los nombres.
             e = Enemy("LETRA", new_seq(1), min(enemy.x + 30, W - 120) + 16 * i, 52 + 22 * i, speed)
             e.name = e.label = SOLID_LETTERS[letter]
             new.append(e)
@@ -286,7 +284,7 @@ def on_kill(enemy, new_seq):
 
 
 def merge_branches(enemies, new_seq):
-    """Two branches alive for 3 s merge into a merge conflict (both sequences in a row)."""
+    """Mezcla dos ramas vivas tras tres segundos y combina sus secuencias en un conflicto."""
     for e in list(enemies):
         other = e.partner
         if e.kind == "RAMA" and other in enemies and e.t > 3.0 and id(e) < id(other):

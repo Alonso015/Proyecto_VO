@@ -8,10 +8,12 @@ import glob
 
 
 def load_images(filenames: List) -> List:
+    """Carga las fotos que se van a usar para calibrar la cámara."""
     return [imageio.imread(filename) for filename in filenames]
 
 
 def get_chessboard_points(chessboard_shape, dx, dy):
+    """Genera las coordenadas reales de las esquinas del damero."""
     rows, cols = chessboard_shape
     points = []
     for i in range(cols):
@@ -51,7 +53,7 @@ print("Intrinsics:\n", intrinsics)
 print("Distortion coefficients:\n", dist_coeffs)
 print("Root mean squared reprojection error:\n", rms)
 
-# Save the parameters so the real-time system can correct the distortion
+# Guarda los parámetros para corregir la distorsión en el programa en tiempo real.
 os.makedirs("data/calibration", exist_ok=True)
 np.savez("data/calibration/calibration.npz", intrinsics=intrinsics, dist_coeffs=dist_coeffs, rms=rms,
          image_size=(imgs[0].shape[1], imgs[0].shape[0]))
